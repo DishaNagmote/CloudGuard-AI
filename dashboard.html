@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CloudGuard — Interactive Test Dashboard</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}
+.wrap{max-width:1080px;margin:auto;padding:1.5rem 1rem 3rem}
+h1{margin:.2rem 0 .3rem;font-size:1.9rem}
+.sub{color:#94a3b8;margin:0 0 1.2rem}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.8rem;margin-bottom:1rem}
+.kpi{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:1rem}
+.kpi .num{font-size:2rem;font-weight:700;color:#38bdf8;line-height:1}
+.kpi .lbl{color:#94a3b8;font-size:.85rem;margin-top:.35rem}
+.panel{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:1rem;margin-bottom:1rem}
+.panel h2{margin:0 0 .8rem;font-size:1.05rem}
+.controls{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
+.controls input[type=search]{flex:1 1 260px;padding:.65rem .8rem;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#e2e8f0;font-size:1rem}
+.controls select,.controls button{padding:.65rem .8rem;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#e2e8f0;font-size:.95rem;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.8rem}
+.chip{padding:.45rem .8rem;border-radius:999px;border:1px solid #475569;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:.9rem}
+.chip[aria-pressed=true]{background:#0284c7;border-color:#38bdf8;color:#fff;font-weight:600}
+.charts{display:grid;grid-template-columns:1.4fr 1fr;gap:1rem}
+@media(max-width:760px){.charts{grid-template-columns:1fr}}
+.bar-row{display:grid;grid-template-columns:130px 1fr 64px;gap:.6rem;align-items:center;width:100%;background:none;border:0;color:#e2e8f0;padding:.35rem 0;cursor:pointer;text-align:left;font-size:.92rem}
+.bar-track{background:#0f172a;border-radius:6px;height:20px;overflow:hidden}
+.bar-fill{height:100%;border-radius:6px;transition:width .35s ease}
+.bar-row.active .bar-name{color:#38bdf8;font-weight:700}
+.donut-wrap{display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+.legend{list-style:none;margin:0;padding:0;font-size:.92rem}
+.legend li{margin:.3rem 0}
+.legend button{background:none;border:0;color:#e2e8f0;cursor:pointer;font-size:.92rem;padding:0;text-align:left}
+.dot{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:.45rem}
+table{width:100%;border-collapse:collapse}
+th,td{padding:.55rem .6rem;border-bottom:1px solid #334155;text-align:left;vertical-align:top}
+th{color:#94a3b8;font-size:.85rem;text-transform:uppercase;letter-spacing:.04em}
+code{color:#7dd3fc;font-size:.88em;word-break:break-all}
+.tag{display:inline-block;padding:.15rem .55rem;border-radius:999px;font-size:.8rem;color:#0f172a;font-weight:600;white-space:nowrap}
+.showing{color:#94a3b8;margin:.2rem 0 .8rem}
+.empty{color:#94a3b8;text-align:center;padding:1.5rem 0}
+.note{color:#94a3b8;font-size:.9rem;line-height:1.55}
+:focus-visible{outline:2px solid #38bdf8;outline-offset:2px}
+</style></head><body><div class="wrap">
+<h1>CloudGuard — Cloud Validation Tests</h1>
+<p class="sub">VM &middot; IAM &middot; API security &middot; DBaaS &middot; Monitoring — Python + Pytest.
+Search, filter and click the charts to explore all 46 tests.</p>
+
+<section class="kpis" aria-label="Summary">
+  <div class="kpi"><div class="num" id="kpi-total">46</div><div class="lbl">total tests</div></div>
+  <div class="kpi"><div class="num" id="kpi-showing">46</div><div class="lbl">showing now</div></div>
+  <div class="kpi"><div class="num" id="kpi-areas">5</div><div class="lbl">test areas</div></div>
+  <div class="kpi"><div class="num" id="kpi-largest">–</div><div class="lbl" id="kpi-largest-lbl">largest area</div></div>
+</section>
+
+<section class="panel" aria-label="Search and filter">
+  <div class="controls">
+    <input type="search" id="search" placeholder="Search tests… try: 404, token, backup, viewer  ( / )" aria-label="Search tests">
+    <select id="sort" aria-label="Sort tests">
+      <option value="area">Sort: area</option>
+      <option value="name">Sort: name A–Z</option>
+      <option value="file">Sort: file</option>
+    </select>
+    <button type="button" id="reset">Reset</button>
+  </div>
+  <div class="chips" id="chips" role="group" aria-label="Filter by area"></div>
+</section>
+
+<div class="charts">
+  <section class="panel" aria-label="Tests per area chart">
+    <h2>Tests per area <span class="note">(click a bar to filter)</span></h2>
+    <div id="bars"></div>
+  </section>
+  <section class="panel" aria-label="Share by area chart">
+    <h2>Share by area</h2>
+    <div class="donut-wrap">
+      <svg id="donut" width="170" height="170" viewBox="0 0 170 170" role="img" aria-label="Donut chart of tests by area"></svg>
+      <ul class="legend" id="legend"></ul>
+    </div>
+  </section>
+</div>
+
+<section class="panel" aria-label="Test list">
+  <p class="showing" id="showing"></p>
+  <table><thead><tr><th>#</th><th>Area</th><th>Test</th><th>File</th></tr></thead>
+  <tbody id="rows"></tbody></table>
+  <p class="empty" id="empty" hidden>No tests match. Try another search, or press Reset.</p>
+</section>
+
+<p class="note">Honest scope: in-memory mock cloud APIs, mock tokens and sample
+metrics. No real cloud account, no network calls, no ML — rule-based checks
+that mirror real VM/IAM/DBaaS validation. This page works offline; regenerate
+it with <code>python3 generate_dashboard.py</code> and see pass/fail in
+<code>reports/report.html</code>.</p>
+</div>
+
+<script>
+"use strict";
+const TESTS = [{"area": "VM lifecycle", "file": "tests/test_vm.py", "name": "test_create_vm_returns_201_running"}, {"area": "VM lifecycle", "file": "tests/test_vm.py", "name": "test_create_vm_empty_name_rejected"}, {"area": "VM lifecycle", "file": "tests/test_vm.py", "name": "test_duplicate_vm_rejected_409"}, {"area": "VM lifecycle", "file": "tests/test_vm.py", "name": "test_get_missing_vm_404"}, {"area": "VM lifecycle", "file": "tests/test_vm.py", "name": "test_list_vms_filtered_by_state"}, {"area": "VM lifecycle", "file": "tests/test_vm.py", "name": "test_stop_and_start_vm"}, {"area": "VM lifecycle", "file": "tests/test_vm.py", "name": "test_stop_already_stopped_vm_409"}, {"area": "VM lifecycle", "file": "tests/test_vm.py", "name": "test_delete_vm_then_get_404"}, {"area": "IAM", "file": "tests/test_iam.py", "name": "test_role_permissions[viewer-read-True]"}, {"area": "IAM", "file": "tests/test_iam.py", "name": "test_role_permissions[viewer-delete-False]"}, {"area": "IAM", "file": "tests/test_iam.py", "name": "test_role_permissions[editor-write-True]"}, {"area": "IAM", "file": "tests/test_iam.py", "name": "test_role_permissions[admin-delete-True]"}, {"area": "IAM", "file": "tests/test_iam.py", "name": "test_iam_bad_role_rejected"}, {"area": "IAM", "file": "tests/test_iam.py", "name": "test_duplicate_iam_user_409"}, {"area": "IAM", "file": "tests/test_iam.py", "name": "test_assign_role_upgrades_permissions"}, {"area": "IAM", "file": "tests/test_iam.py", "name": "test_only_admin_can_delete_iam_user"}, {"area": "API security", "file": "tests/test_api_security.py", "name": "test_valid_token_authenticates"}, {"area": "API security", "file": "tests/test_api_security.py", "name": "test_missing_token_401"}, {"area": "API security", "file": "tests/test_api_security.py", "name": "test_invalid_token_403"}, {"area": "API security", "file": "tests/test_api_security.py", "name": "test_expired_token_401"}, {"area": "API security", "file": "tests/test_api_security.py", "name": "test_require_role_blocks_viewer_from_admin_action"}, {"area": "API security", "file": "tests/test_api_security.py", "name": "test_rate_limit_returns_429_after_limit"}, {"area": "API security", "file": "tests/test_api_security.py", "name": "test_security_headers_missing_reported"}, {"area": "API security", "file": "tests/test_api_security.py", "name": "test_suspicious_payload_flagged[sql-injection-or-1-equals-1]"}, {"area": "API security", "file": "tests/test_api_security.py", "name": "test_suspicious_payload_flagged[drop-table]"}, {"area": "API security", "file": "tests/test_api_security.py", "name": "test_suspicious_payload_flagged[xss-script-tag]"}, {"area": "API security", "file": "tests/test_api_security.py", "name": "test_suspicious_payload_flagged[path-traversal]"}, {"area": "API security", "file": "tests/test_api_security.py", "name": "test_clean_payload_and_required_fields"}, {"area": "API security", "file": "tests/test_api_security.py", "name": "test_password_policy"}, {"area": "Database (DBaaS)", "file": "tests/test_db.py", "name": "test_create_db_available"}, {"area": "Database (DBaaS)", "file": "tests/test_db.py", "name": "test_create_db_unsupported_engine_400"}, {"area": "Database (DBaaS)", "file": "tests/test_db.py", "name": "test_duplicate_db_409"}, {"area": "Database (DBaaS)", "file": "tests/test_db.py", "name": "test_connect_db_counts_connections"}, {"area": "Database (DBaaS)", "file": "tests/test_db.py", "name": "test_backup_db_creates_numbered_snapshots"}, {"area": "Database (DBaaS)", "file": "tests/test_db.py", "name": "test_delete_db_then_get_404"}, {"area": "Monitoring", "file": "tests/test_monitoring.py", "name": "test_known_service_healthy[vm]"}, {"area": "Monitoring", "file": "tests/test_monitoring.py", "name": "test_known_service_healthy[vpc]"}, {"area": "Monitoring", "file": "tests/test_monitoring.py", "name": "test_known_service_healthy[iam]"}, {"area": "Monitoring", "file": "tests/test_monitoring.py", "name": "test_known_service_healthy[kubernetes]"}, {"area": "Monitoring", "file": "tests/test_monitoring.py", "name": "test_known_service_healthy[dbaas]"}, {"area": "Monitoring", "file": "tests/test_monitoring.py", "name": "test_unknown_service_unhealthy"}, {"area": "Monitoring", "file": "tests/test_monitoring.py", "name": "test_metric_below_threshold_no_alert"}, {"area": "Monitoring", "file": "tests/test_monitoring.py", "name": "test_warning_and_critical_alerts"}, {"area": "Monitoring", "file": "tests/test_monitoring.py", "name": "test_unknown_metric_rejected"}, {"area": "Monitoring", "file": "tests/test_monitoring.py", "name": "test_uptime_percent"}, {"area": "Monitoring", "file": "tests/test_monitoring.py", "name": "test_health_summary_status_rollup"}];
+const COLORS = {"VM lifecycle":"#38bdf8","IAM":"#a78bfa","API security":"#f472b6",
+  "Database (DBaaS)":"#34d399","Monitoring":"#fbbf24"};
+const AREAS = [...new Set(TESTS.map(t => t.area))];
+let activeArea = "All";
+
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const human = name => name.replace(/^test_/, "").replace(/_/g, " ");
+
+function filtered() {
+  const q = $("search").value.trim().toLowerCase();
+  let list = TESTS.filter(t =>
+    (activeArea === "All" || t.area === activeArea) &&
+    (!q || (t.area + " " + t.file + " " + t.name + " " + human(t.name)).toLowerCase().includes(q)));
+  const sort = $("sort").value;
+  list = [...list].sort((a, b) =>
+    sort === "name" ? a.name.localeCompare(b.name) :
+    sort === "file" ? (a.file + a.name).localeCompare(b.file + b.name) :
+    (AREAS.indexOf(a.area) - AREAS.indexOf(b.area)) || a.name.localeCompare(b.name));
+  return list;
+}
+
+function renderChips() {
+  const counts = {};
+  TESTS.forEach(t => counts[t.area] = (counts[t.area] || 0) + 1);
+  $("chips").innerHTML = ["All", ...AREAS].map(a =>
+    `<button type="button" class="chip" data-area="${esc(a)}" aria-pressed="${a === activeArea}">` +
+    `${esc(a)} (${a === "All" ? TESTS.length : counts[a]})</button>`).join("");
+  $("chips").querySelectorAll(".chip").forEach(b =>
+    b.addEventListener("click", () => { activeArea = b.dataset.area; render(); }));
+}
+
+function renderCharts(list) {
+  const total = {}, shown = {};
+  TESTS.forEach(t => total[t.area] = (total[t.area] || 0) + 1);
+  list.forEach(t => shown[t.area] = (shown[t.area] || 0) + 1);
+  const max = Math.max(...Object.values(total));
+  $("bars").innerHTML = AREAS.map(a =>
+    `<button type="button" class="bar-row${a === activeArea ? " active" : ""}" data-area="${esc(a)}" ` +
+    `aria-label="Filter by ${esc(a)}"><span class="bar-name">${esc(a)}</span>` +
+    `<span class="bar-track"><span class="bar-fill" style="display:block;width:${(shown[a] || 0) / max * 100}%;background:${COLORS[a] || "#38bdf8"}"></span></span>` +
+    `<span>${shown[a] || 0} / ${total[a]}</span></button>`).join("");
+  $("bars").querySelectorAll(".bar-row").forEach(b =>
+    b.addEventListener("click", () => {
+      activeArea = activeArea === b.dataset.area ? "All" : b.dataset.area; render();
+    }));
+
+  const R = 62, C = 2 * Math.PI * R;
+  let offset = 0, segments = "";
+  const denom = list.length || 1;
+  AREAS.forEach(a => {
+    const frac = (shown[a] || 0) / denom;
+    if (frac > 0) {
+      segments += `<circle cx="85" cy="85" r="${R}" fill="none" stroke="${COLORS[a] || "#38bdf8"}" ` +
+        `stroke-width="26" stroke-dasharray="${frac * C} ${C}" stroke-dashoffset="${-offset * C}" ` +
+        `transform="rotate(-90 85 85)"><title>${esc(a)}: ${shown[a] || 0}</title></circle>`;
+      offset += frac;
+    }
+  });
+  $("donut").innerHTML = segments +
+    `<text x="85" y="82" text-anchor="middle" fill="#e2e8f0" font-size="30" font-weight="700">${list.length}</text>` +
+    `<text x="85" y="104" text-anchor="middle" fill="#94a3b8" font-size="13">showing</text>`;
+  $("legend").innerHTML = AREAS.map(a =>
+    `<li><button type="button" data-area="${esc(a)}">` +
+    `<span class="dot" style="background:${COLORS[a] || "#38bdf8"}"></span>${esc(a)} — ${shown[a] || 0}` +
+    `${list.length ? " (" + Math.round((shown[a] || 0) / list.length * 100) + "%)" : ""}</button></li>`).join("");
+  $("legend").querySelectorAll("button").forEach(b =>
+    b.addEventListener("click", () => {
+      activeArea = activeArea === b.dataset.area ? "All" : b.dataset.area; render();
+    }));
+}
+
+function render() {
+  const list = filtered();
+  renderChips();
+  renderCharts(list);
+  $("kpi-total").textContent = TESTS.length;
+  $("kpi-showing").textContent = list.length;
+  $("kpi-areas").textContent = AREAS.length;
+  const counts = {};
+  TESTS.forEach(t => counts[t.area] = (counts[t.area] || 0) + 1);
+  const largest = AREAS.reduce((m, a) => counts[a] > counts[m] ? a : m, AREAS[0]);
+  $("kpi-largest").textContent = counts[largest];
+  $("kpi-largest-lbl").textContent = "largest area: " + largest;
+  $("showing").textContent = `Showing ${list.length} of ${TESTS.length} tests` +
+    (activeArea !== "All" ? ` in ${activeArea}` : "") +
+    ($("search").value.trim() ? ` matching "${$("search").value.trim()}"` : "");
+  $("rows").innerHTML = list.map((t, i) =>
+    `<tr><td>${i + 1}</td><td><span class="tag" style="background:${COLORS[t.area] || "#38bdf8"}">${esc(t.area)}</span></td>` +
+    `<td>${esc(human(t.name))}<br><code>${esc(t.name)}</code></td><td><code>${esc(t.file)}</code></td></tr>`).join("");
+  $("empty").hidden = list.length > 0;
+}
+
+$("search").addEventListener("input", render);
+$("sort").addEventListener("change", render);
+$("reset").addEventListener("click", () => {
+  $("search").value = ""; $("sort").value = "area"; activeArea = "All"; render();
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "/" && document.activeElement !== $("search")) {
+    e.preventDefault(); $("search").focus();
+  }
+});
+render();
+</script>
+</body></html>
